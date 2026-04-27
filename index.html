@@ -234,6 +234,7 @@
   let total = 0;        // seconds for current phase
   let running = false;
   let ticker = null;
+  let endTime = null;   // wall-clock ms when current phase ends
 
   // --- DOM ---
   const $timer       = document.getElementById('timer');
@@ -400,6 +401,7 @@
     }
     remaining = total;
     running = true;
+    endTime = Date.now() + remaining * 1000;
     tick();
     render();
   }
@@ -408,14 +410,16 @@
     clearInterval(ticker);
     ticker = setInterval(() => {
       if (!running) return;
-      remaining--;
-      render();
-
+      remaining = Math.ceil((endTime - Date.now()) / 1000);
       if (remaining <= 0) {
+        remaining = 0;
+        render();
         clearInterval(ticker);
         onPhaseEnd();
+      } else {
+        render();
       }
-    }, 1000);
+    }, 250); // poll at 250ms for accuracy, display updates only when seconds change
   }
 
   function onPhaseEnd() {
@@ -450,9 +454,11 @@
       startPhase('work');
     } else if (running) {
       running = false;
+      remaining = Math.ceil((endTime - Date.now()) / 1000);
       render();
     } else {
       running = true;
+      endTime = Date.now() + remaining * 1000;
       tick();
       render();
     }
