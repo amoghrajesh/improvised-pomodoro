@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Improvised Pomodoro</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0f0f0f;
+      color: #f0f0f0;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2rem;
+    }
+
+    h1 {
+      font-size: 1.1rem;
+      font-weight: 400;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: #888;
+    }
+
+    /* Session indicator dots */
+    .sessions {
+      display: flex;
+      gap: 0.6rem;
+      align-items: center;
+    }
+
+    .session-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #2a2a2a;
+      border: 1.5px solid #444;
+      transition: background 0.3s, border-color 0.3s;
+    }
+
+    .session-dot.done {
+      background: #4a9;
+      border-color: #4a9;
+    }
+
+    .session-dot.active-work {
+      background: #e05a5a;
+      border-color: #e05a5a;
+      box-shadow: 0 0 8px #e05a5a88;
+    }
+
+    .session-dot.active-break {
+      background: #5a9ee0;
+      border-color: #5a9ee0;
+      box-shadow: 0 0 8px #5a9ee088;
+    }
+
+    /* Main timer card */
+    .card {
+      background: #1a1a1a;
+      border: 1px solid #2a2a2a;
+      border-radius: 20px;
+      padding: 3rem 4rem;
+      text-align: center;
+      min-width: 340px;
+      transition: border-color 0.4s;
+    }
+
+    .card.work  { border-color: #e05a5a44; }
+    .card.break { border-color: #5a9ee044; }
+    .card.done  { border-color: #4a9a7044; }
+
+    .phase-label {
+      font-size: 0.8rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      margin-bottom: 1rem;
+      font-weight: 600;
+      transition: color 0.4s;
+    }
+
+    .phase-label.work  { color: #e05a5a; }
+    .phase-label.break { color: #5a9ee0; }
+    .phase-label.done  { color: #4a9a70; }
+    .phase-label.idle  { color: #666; }
+
+    .timer {
+      font-size: 5.5rem;
+      font-weight: 200;
+      letter-spacing: 0.05em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      margin-bottom: 0.5rem;
+      transition: color 0.4s;
+    }
+
+    .timer.work  { color: #fff; }
+    .timer.break { color: #bdd6f5; }
+    .timer.done  { color: #7dcfaa; }
+    .timer.idle  { color: #666; }
+
+    .session-info {
+      font-size: 0.85rem;
+      color: #555;
+      margin-bottom: 0.4rem;
+    }
+
+    /* Progress bar */
+    .progress-track {
+      height: 3px;
+      background: #2a2a2a;
+      border-radius: 2px;
+      margin: 1.5rem 0 2rem;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 1s linear, background 0.4s;
+      width: 0%;
+    }
+
+    .progress-fill.work  { background: #e05a5a; }
+    .progress-fill.break { background: #5a9ee0; }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 0.75rem;
+      justify-content: center;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 0.6rem 1.6rem;
+      font-size: 0.85rem;
+      font-weight: 500;
+      cursor: pointer;
+      letter-spacing: 0.05em;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+
+    button:active { transform: scale(0.97); }
+    button:disabled { opacity: 0.3; cursor: default; }
+
+    #btn-start {
+      background: #e05a5a;
+      color: #fff;
+    }
+
+    #btn-start.break-mode { background: #5a9ee0; }
+    #btn-start.paused     { background: #4a9a70; }
+
+    #btn-reset {
+      background: #2a2a2a;
+      color: #888;
+      border: 1px solid #333;
+    }
+
+    #btn-reset:hover:not(:disabled) { color: #ccc; }
+
+    /* Schedule table */
+    .schedule {
+      display: flex;
+      gap: 0.4rem;
+      flex-direction: column;
+      font-size: 0.78rem;
+      color: #444;
+    }
+
+    .schedule-row {
+      display: flex;
+      gap: 1rem;
+      justify-content: center;
+      transition: color 0.3s;
+    }
+
+    .schedule-row.active { color: #ccc; }
+    .schedule-row.done   { color: #4a9a70; text-decoration: line-through; text-decoration-color: #4a9a7077; }
+
+    .schedule-row span { min-width: 90px; text-align: right; }
+    .schedule-row span:last-child { text-align: left; }
+
+    .all-done-msg {
+      font-size: 1.4rem;
+      color: #4a9a70;
+      letter-spacing: 0.1em;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+
+<h1>Improvised Pomodoro</h1>
+
+<div class="sessions" id="session-dots"></div>
+
+<div class="card" id="card">
+  <div class="phase-label idle" id="phase-label">Ready</div>
+  <div class="timer idle" id="timer">50:00</div>
+  <div class="session-info" id="session-info">Session 1 of 5</div>
+  <div class="progress-track"><div class="progress-fill" id="progress"></div></div>
+  <div class="controls">
+    <button id="btn-start">Start</button>
+    <button id="btn-reset">Reset</button>
+  </div>
+</div>
+
+<div class="all-done-msg" id="all-done">All done! Great work.</div>
+
+<div class="schedule" id="schedule"></div>
+
+<script>
+  // --- Schedule definition ---
+  const SESSIONS = [
+    { work: 50, break: 10 },
+    { work: 40, break: 10 },
+    { work: 30, break: 10 },
+    { work: 20, break: 10 },
+    { work: 10, break: 10 },
+  ];
+
+  // --- State ---
+  let sessionIdx = 0;   // 0-4
+  let phase = 'idle';   // 'idle' | 'work' | 'break' | 'done'
+  let remaining = 0;    // seconds
+  let total = 0;        // seconds for current phase
+  let running = false;
+  let ticker = null;
+
+  // --- DOM ---
+  const $timer       = document.getElementById('timer');
+  const $phaseLabel  = document.getElementById('phase-label');
+  const $sessionInfo = document.getElementById('session-info');
+  const $progress    = document.getElementById('progress');
+  const $card        = document.getElementById('card');
+  const $btnStart    = document.getElementById('btn-start');
+  const $btnReset    = document.getElementById('btn-reset');
+  const $dots        = document.getElementById('session-dots');
+  const $schedule    = document.getElementById('schedule');
+  const $allDone     = document.getElementById('all-done');
+
+  // --- Audio (Web Audio API, no files needed) ---
+  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+  function beep(type) {
+    // 'work' = low-to-high two-tone, 'break' = high-to-low, 'done' = triple high
+    const sequences = {
+      work:  [{ f: 440, t: 0.00, d: 0.18 }, { f: 660, t: 0.22, d: 0.22 }],
+      break: [{ f: 660, t: 0.00, d: 0.18 }, { f: 440, t: 0.22, d: 0.22 }],
+      done:  [{ f: 523, t: 0.00, d: 0.15 }, { f: 659, t: 0.18, d: 0.15 }, { f: 784, t: 0.36, d: 0.3 }],
+    };
+    const seq = sequences[type] || sequences.work;
+    const now = audioCtx.currentTime;
+    seq.forEach(({ f, t, d }) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, now + t);
+      gain.gain.setValueAtTime(0.35, now + t);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + t + d);
+      osc.start(now + t);
+      osc.stop(now + t + d + 0.05);
+    });
+  }
+
+  // --- Render helpers ---
+  function fmt(sec) {
+    const m = Math.floor(sec / 60).toString().padStart(2, '0');
+    const s = (sec % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function buildDots() {
+    $dots.innerHTML = '';
+    SESSIONS.forEach((_, i) => {
+      const d = document.createElement('div');
+      d.className = 'session-dot';
+      d.id = `dot-${i}`;
+      $dots.appendChild(d);
+    });
+  }
+
+  function buildSchedule() {
+    $schedule.innerHTML = '';
+    SESSIONS.forEach((s, i) => {
+      const row = document.createElement('div');
+      row.className = 'schedule-row';
+      row.id = `row-${i}`;
+      row.innerHTML = `<span>Work ${s.work} min</span><span>+ Break ${s.break} min</span>`;
+      $schedule.appendChild(row);
+    });
+  }
+
+  function updateDots() {
+    SESSIONS.forEach((_, i) => {
+      const dot = document.getElementById(`dot-${i}`);
+      dot.className = 'session-dot';
+      if (i < sessionIdx) {
+        dot.classList.add('done');
+      } else if (i === sessionIdx) {
+        if (phase === 'work')  dot.classList.add('active-work');
+        if (phase === 'break') dot.classList.add('active-break');
+      }
+    });
+  }
+
+  function updateScheduleRows() {
+    SESSIONS.forEach((_, i) => {
+      const row = document.getElementById(`row-${i}`);
+      row.className = 'schedule-row';
+      if (i < sessionIdx) row.classList.add('done');
+      else if (i === sessionIdx) row.classList.add('active');
+    });
+  }
+
+  function render() {
+    $timer.textContent = fmt(remaining);
+
+    // Color classes
+    ['work','break','done','idle'].forEach(c => {
+      $timer.classList.remove(c);
+      $phaseLabel.classList.remove(c);
+      $card.classList.remove(c);
+    });
+
+    if (phase === 'idle') {
+      $timer.classList.add('idle');
+      $phaseLabel.classList.add('idle');
+      $phaseLabel.textContent = 'Ready';
+      $card.classList.add('work');
+    } else if (phase === 'work') {
+      $timer.classList.add('work');
+      $phaseLabel.classList.add('work');
+      $phaseLabel.textContent = 'Work';
+      $card.classList.add('work');
+    } else if (phase === 'break') {
+      $timer.classList.add('break');
+      $phaseLabel.classList.add('break');
+      $phaseLabel.textContent = 'Break';
+      $card.classList.add('break');
+    } else if (phase === 'done') {
+      $timer.classList.add('done');
+      $phaseLabel.classList.add('done');
+      $phaseLabel.textContent = 'Done';
+      $card.classList.add('done');
+      $allDone.style.display = 'block';
+    }
+
+    // Progress bar
+    if (total > 0 && phase !== 'idle' && phase !== 'done') {
+      const pct = ((total - remaining) / total) * 100;
+      $progress.style.width = pct + '%';
+      $progress.className = 'progress-fill ' + phase;
+    } else {
+      $progress.style.width = '0%';
+    }
+
+    // Session info
+    if (phase !== 'done') {
+      $sessionInfo.textContent = `Session ${sessionIdx + 1} of ${SESSIONS.length}`;
+    } else {
+      $sessionInfo.textContent = '';
+    }
+
+    // Button label
+    if (phase === 'idle') {
+      $btnStart.textContent = 'Start';
+      $btnStart.className = '';
+    } else if (running) {
+      $btnStart.textContent = 'Pause';
+      $btnStart.className = phase === 'break' ? 'break-mode' : '';
+    } else {
+      $btnStart.textContent = 'Resume';
+      $btnStart.className = 'paused';
+    }
+
+    $btnStart.disabled = (phase === 'done');
+
+    updateDots();
+    updateScheduleRows();
+  }
+
+  // --- Timer logic ---
+  function startPhase(p) {
+    phase = p;
+    if (p === 'work') {
+      total = SESSIONS[sessionIdx].work * 60;
+    } else if (p === 'break') {
+      total = SESSIONS[sessionIdx].break * 60;
+    }
+    remaining = total;
+    running = true;
+    tick();
+    render();
+  }
+
+  function tick() {
+    clearInterval(ticker);
+    ticker = setInterval(() => {
+      if (!running) return;
+      remaining--;
+      render();
+
+      if (remaining <= 0) {
+        clearInterval(ticker);
+        onPhaseEnd();
+      }
+    }, 1000);
+  }
+
+  function onPhaseEnd() {
+    if (phase === 'work') {
+      beep('break');
+      // If last session has no break defined or we want to skip last break:
+      // Here we always do break, then check if all sessions done after break.
+      startPhase('break');
+    } else if (phase === 'break') {
+      if (sessionIdx < SESSIONS.length - 1) {
+        beep('work');
+        sessionIdx++;
+        startPhase('work');
+      } else {
+        // All done
+        beep('done');
+        phase = 'done';
+        remaining = 0;
+        running = false;
+        render();
+      }
+    }
+  }
+
+  // --- Controls ---
+  $btnStart.addEventListener('click', () => {
+    // Unlock AudioContext on first user gesture
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+    if (phase === 'idle') {
+      beep('work');
+      startPhase('work');
+    } else if (running) {
+      running = false;
+      render();
+    } else {
+      running = true;
+      tick();
+      render();
+    }
+  });
+
+  $btnReset.addEventListener('click', () => {
+    clearInterval(ticker);
+    sessionIdx = 0;
+    phase = 'idle';
+    remaining = SESSIONS[0].work * 60;
+    total = 0;
+    running = false;
+    $allDone.style.display = 'none';
+    render();
+  });
+
+  // --- Init ---
+  buildDots();
+  buildSchedule();
+  remaining = SESSIONS[0].work * 60;
+  render();
+</script>
+</body>
+</html>
